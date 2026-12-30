@@ -1,15 +1,20 @@
 {
   "name": "@elunir/autolingua",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Extract and translate React UI text at build time with Vite. Serve local dictionaries without runtime AI requests.",
   "type": "module",
   "license": "MIT",
-  "repository": "github:Elunir/autolingua",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Elunir/autolingua.git"
+  },
   "engines": {
     "node": ">=22.12"
   },
   "files": [
-    "dist"
+    "dist",
+    "SECURITY.md",
+    "CHANGELOG.md"
   ],
   "bin": {
     "autolingua": "dist/cli.js"
@@ -29,8 +34,8 @@
     "prepublishOnly": "npm test"
   },
   "dependencies": {
-    "typescript": "^5.9.3",
-    "magic-string": "^0.30.17"
+    "typescript": "5.9.3",
+    "magic-string": "0.30.21"
   },
   "peerDependencies": {
     "vite": ">=6 <9"
@@ -44,7 +49,19 @@
     "@types/node": "^22",
     "vite": "^7",
     "react": "^19",
-    "react-dom": "^19",
-    "prettier": "^3"
-  }
+    "react-dom": "^19"
+  },
+  "homepage": "https://github.com/Elunir/autolingua#readme",
+  "bugs": {
+    "url": "https://github.com/Elunir/autolingua/issues"
+  },
+  "keywords": [
+    "vite-plugin",
+    "react",
+    "i18n",
+    "localization",
+    "translation",
+    "typescript"
+  ],
+  "sideEffects": false
 }

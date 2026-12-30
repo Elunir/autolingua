@@ -22,13 +22,36 @@ export function extract(dir = "src") {
   return [...keys].sort();
 }
 export type Request = { source: string; locale: string; labels: string[] };
-export type Provider = (
-  request: Request,
-) => Promise<{
+export type Provider = (request: Request) => Promise<{
   translations: unknown;
   inputTokens?: number;
   outputTokens?: number;
 }>;
+async function completion(response: Response) {
+  const reader = response.body?.getReader();
+  if (!reader) throw Error("Missing model response");
+  const decoder = new TextDecoder();
+  let size = 0,
+    text = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > 1048576) {
+        await reader.cancel();
+        throw Error("Model response exceeds 1 MiB");
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const body = JSON.parse(text + decoder.decode());
+  if (typeof body?.choices?.[0]?.message?.content !== "string")
+    throw Error("Invalid model response");
+  return body;
+}
 export function openAICompatible({
   endpoint,
   model,
@@ -77,7 +100,7 @@ export function openAICompatible({
     });
     if (!response.ok)
       throw Error("Translation provider HTTP " + response.status);
-    const body = (await response.json()) as any;
+    const body = await completion(response);
     const values = JSON.parse(
       body.choices[0].message.content
         .trim()
@@ -107,6 +130,12 @@ export function* batches(keys: string[], dictionary: Dictionary) {
   if (labels.length) yield labels;
 }
 export async function translateBatch(provider: Provider, request: Request) {
+  if (
+    !request.labels.length ||
+    request.labels.length > 20 ||
+    request.labels.reduce((n, k) => n + k.length, 0) > 3500
+  )
+    throw Error("Invalid batch size");
   const { translations, inputTokens, outputTokens } = await provider({
     ...request,
     labels: [...request.labels],

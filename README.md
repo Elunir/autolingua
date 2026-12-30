@@ -4,7 +4,7 @@ Translate React interfaces with Vite and local JSON dictionaries. Keep writing o
 
 ## Try it without an API key
 
-Use Node 22.12+ and an ESM React project. Once published, install with `npm install @elunir/autolingua`. To test a checkout before release, run `npm ci && npm pack` in the package repository, then `npm install /absolute/path/to/elunir-autolingua-0.1.0.tgz` in your app.
+Use Node 22.12+ and an ESM React project. Install with `npm install @elunir/autolingua`. To test a checkout before release, run `npm ci && npm pack` in the package repository, then `npm install /absolute/path/to/elunir-autolingua-0.1.1.tgz` in your app.
 
 Put AutoLingua before the React plugin in `vite.config.ts`.
 
@@ -86,3 +86,11 @@ Exit codes are 0 for success, 1 for errors and 2 for incomplete coverage. The ne
 Run `npm ci`, `npm test`, and `npm pack --dry-run`. Confirm the npm account has publishing rights for the scope with `npm whoami` and the account settings. From a clean checkout, run `npm publish --access public` when ready to release.
 
 MIT licensed.
+
+## Troubleshooting and safe upgrades
+
+See the [security policy](./SECURITY.md) and [changes](./CHANGELOG.md). Use relative paths within your project. If a translation run stops after a manual edit, inspect the dictionary and rerun the command. The original request still counts against the daily limit. For an oversized response, use a smaller reviewed catalog or configure the model to respond concisely.
+
+The browser entry point has no imports. TypeScript parses JSX at build time and MagicString preserves source maps. Neither library is needed in the browser bundle.
+
+For trusted releases, configure the npm GitHub publisher for Elunir/autolingua and publish.yml. A maintainer updates .github/release-version on main to match package.json after testing. The workflow requires a public repository, runs the tests again, and requests provenance through GitHub OIDC. Do not store npm tokens in the repository.

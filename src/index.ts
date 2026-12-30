@@ -8,7 +8,7 @@ export function lookup(
 ) {
   const key = value.trim();
   const result =
-    key && Object.hasOwn(dictionary, key)
+    key && Object.hasOwn(dictionary, key) && typeof dictionary[key] === "string"
       ? value.replace(key, () => dictionary[key])
       : value;
   return args
@@ -22,7 +22,9 @@ export function validTranslation(
   if (
     typeof translated !== "string" ||
     !translated.trim() ||
-    [...translated].some((c) => c.charCodeAt(0) < 9) ||
+    /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2066-\u2069]/.test(
+      translated,
+    ) ||
     translated.length > Math.max(140, original.length * 6) ||
     /[<>\u202a-\u202e]/.test(translated) ||
     /^[=+@]/.test(translated.trim())

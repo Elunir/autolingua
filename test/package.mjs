@@ -181,3 +181,111 @@ test("Vite transforms a React app and renders translated markup", async (t) => {
   const { html } = await import(pathToFileURL(join(dir, "dist/App.js")));
   assert.equal(html, '<p title="Guardar">Hola Ana</p>');
 });
+import { symlinkSync } from "node:fs";
+test("invalid runtime values fall back to source text", () => {
+  assert.equal(lookup({ a: null }, "a"), "a");
+  assert.equal(lookup({}, "toString"), "toString");
+});
+test("refuse unsafe control characters and preserve valid punctuation", () => {
+  for (const c of ["\u0000", "\u001b", "\u007f", "\u2067", "\u202e"])
+    assert.equal(validTranslation("Pay", "Pagar" + c), false);
+  assert.ok(validTranslation("Save 20%", "Ahorra 20%"));
+});
+test("oversized batches fail before contacting a provider", async () => {
+  const fail = () => assert.fail("unexpected provider call");
+  for (const labels of [[], Array(21).fill("A"), ["A".repeat(3501)]])
+    await assert.rejects(translateBatch(fail, { labels }), /batch size/);
+});
+test("ignore only invalid results in mixed batches", async () => {
+  const result = await translateBatch(
+    async () => ({ translations: ["Hola", "Paga ₹99"], inputTokens: -1 }),
+    { labels: ["Hello", "Pay ₹100"] },
+  );
+  assert.deepEqual(result.dictionary, { Hello: "Hola" });
+  assert.equal(result.inputTokens, 0);
+});
+test("provider refuses redirects, oversize responses and malformed responses", async (t) => {
+  let count = 0;
+  const server = createServer((req, res) => {
+    count++;
+    if (req.url === "/redirect")
+      res.writeHead(302, { Location: "/other" }).end();
+    else if (req.url === "/large") res.end("x".repeat(1048577));
+    else res.end("{}");
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const call = (path) =>
+    openAICompatible({
+      endpoint: "http://127.0.0.1:" + server.address().port + path,
+      model: "demo",
+    })({ labels: ["A"], source: "en", locale: "es" });
+  await assert.rejects(call("/redirect"), /fetch failed/);
+  await assert.rejects(call("/large"), /1 MiB/);
+  await assert.rejects(call("/empty"), /Invalid model/);
+  assert.equal(count, 3);
+});
+test("CLI confines output and skips symlinked files", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "al-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const cwd = join(root, "app");
+  mkdirSync(join(cwd, "src"), { recursive: true });
+  const save = (p, x) => writeFileSync(join(cwd, p), JSON.stringify(x));
+  const run = (cmd) =>
+    promisify(execFile)(process.execPath, [resolve("dist/cli.js"), cmd], {
+      cwd,
+    });
+  save("autolingua.json", { languages: ["es"], out: "../external" });
+  await assert.rejects(run("extract"), /outside project/);
+  symlinkSync(root, join(cwd, "outside"), "dir");
+  save("autolingua.json", { languages: ["es"], out: "outside/locales" });
+  await assert.rejects(run("extract"), /Symbolic link/);
+  save("autolingua.json", { languages: ["es"] });
+  writeFileSync(join(root, "A.jsx"), "<p>Private</p>");
+  symlinkSync(join(root, "A.jsx"), join(cwd, "src/A.jsx"));
+  await run("extract");
+  assert.deepEqual(
+    JSON.parse(readFileSync(join(cwd, "locales/catalog.json"), "utf8")),
+    [],
+  );
+  symlinkSync(join(root, "A.jsx"), join(cwd, "locales/es.json"));
+  await assert.rejects(run("status"), /Symbolic link/);
+});
+test("CLI preserves an edit made during model generation and releases the lock", async (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), "al-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  mkdirSync(join(cwd, "src"));
+  writeFileSync(join(cwd, "src/A.jsx"), "<p>Welcome</p>");
+  const save = (p, x) => writeFileSync(join(cwd, p), JSON.stringify(x));
+  save("autolingua.json", { languages: ["es"], dailyLimit: 1 });
+  const server = createServer((req, res) => {
+    save("locales/es.json", { Welcome: "Manual" });
+    res.end(
+      JSON.stringify({
+        choices: [
+          { message: { content: JSON.stringify({ translations: ["AI"] }) } },
+        ],
+      }),
+    );
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => server.close());
+  const run = (cmd) =>
+    promisify(execFile)(process.execPath, [resolve("dist/cli.js"), cmd], {
+      cwd,
+      env: {
+        AUTOLINGUA_ENDPOINT: "http://127.0.0.1:" + server.address().port,
+        AUTOLINGUA_MODEL: "demo",
+      },
+    });
+  await run("extract");
+  await assert.rejects(run("translate"), /Dictionary changed/);
+  await run("translate");
+  assert.deepEqual(
+    JSON.parse(readFileSync(join(cwd, "locales/es.json"), "utf8")),
+    { Welcome: "Manual" },
+  );
+});
